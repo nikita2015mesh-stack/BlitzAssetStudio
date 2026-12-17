@@ -1,0 +1,49 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Траектория · Blitz Asset Studio</title>
+<style>
+body{margin:0;background:#101b28;color:#e3edf6;font:16px/1.5 Segoe UI,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header,footer{padding:18px 5%}small,footer{color:#afc6db}h1{font-size:23px;margin:6px 0}
+canvas{flex:1;min-height:180px;width:100%;touch-action:none;cursor:grab;background:radial-gradient(ellipse,#24384a,#0c151f)}
+button{float:right;padding:10px 18px;font:inherit;color:#132032;background:#ffbc5f;border:0;border-radius:6px;cursor:pointer}
+</style>
+<header><button>Сбросить вид</button><small>BLITZ ASSET STUDIO　 /　 ТРАЕКТОРИЯ</small><h1></h1><div></div></header>
+<canvas></canvas><footer>Вращение мышью · Масштаб колесом · Сетка проходит на высоте начала полёта.<br><small></small></footer>
+<script>
+const {shot,reason}=__RESULTS__,canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const points=[],start=shot.segments[0].start;
+for(const s of shot.segments){
+ if(!s.flight_s){points.push(s.start);if(s.end)points.push(s.end);continue}
+ for(let i=0;i<=80;i++){
+  const t=s.flight_s*i/80;
+  points.push(s.start.map((x,j)=>x+t*s.velocity[j]-(j===1?s.gravity*t*t/2:0)))
+ }
+}
+const last=points.at(-1),center=start.map((x,i)=>(x+last[i])/2),extent=Math.max(1,...points.map(p=>Math.hypot(...p.map((x,i)=>x-center[i]))));
+document.querySelector('h1').textContent='Выстрел · '+shot.launch.toFixed(2)+' с';
+document.querySelector('div').textContent=reason;
+document.querySelector('footer small').textContent='Начальная скорость ≈ '+Math.hypot(...shot.segments[0].velocity).toFixed(1)+' м/с · '+(shot.segments.at(-1).end?'Расстояние по прямой ≈ '+Math.hypot(...last.map((x,i)=>x-start[i])).toFixed(1)+' м':'Конец полёта не записан');
+let az,el,zoom;
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,k=devicePixelRatio,scale=Math.min(w*.38,h*.74)*zoom/extent;
+ canvas.width=w*k;canvas.height=h*k;ctx.scale(k,k);
+ function project(p){
+  const [x,y,z]=p.map((a,i)=>a-center[i]);
+  return [w/2+scale*(x*Math.cos(az)+z*Math.sin(az)),h/2-scale*(y*Math.cos(el)+(z*Math.cos(az)-x*Math.sin(az))*Math.sin(el))]
+ }
+ function path(list,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();for(const p of list)ctx.lineTo(...project(p));ctx.stroke()}
+ function grid(i,j){return [center[0]+extent*i/6,start[1],center[2]+extent*j/6]}
+ for(let i=-12;i<=12;i++){
+  path([grid(i,-12),grid(i,12)],'#365069',1);path([grid(-12,i),grid(12,i)],'#365069',1)
+ }
+ path(points,'#ffb644',3);
+ for(const [p,label,color] of [[start,'Старт','#63ded2'],[last,'Конец записи','#ffbc5f']]){
+  const [x,y]=project(p);ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fill();
+  ctx.font='bold 15px Segoe UI';ctx.fillText(label,x-24,y-18)
+ }
+}
+function reset(){az=Math.atan2(last[2]-start[2],last[0]-start[0])+.45;el=.54;zoom=1;draw()}
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){az+=e.movementX*.01;el=Math.max(-1.56,Math.min(1.56,el+e.movementY*.01));draw()}};
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.2,Math.min(20,zoom*Math.exp(-e.deltaY*.001)));draw()};
+document.querySelector('button').onclick=reset;window.onresize=draw;reset();
+</script></html>

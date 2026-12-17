@@ -1,0 +1,582 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blitz Asset Studio · 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e3edf6;background:#101721;font:14px "Segoe UI",sans-serif;height:100dvh;display:grid;grid-template-rows:58px 1fr}
+header,.row{display:flex;align-items:center;gap:8px}header{padding:0 16px;border-bottom:1px solid #334053;background:#151f2c}
+strong{font-size:15px;letter-spacing:1px}b{color:#69ddca}header span{flex:1}
+main{display:grid;grid-template-columns:clamp(235px,23vw,355px) 1fr clamp(236px,21vw,322px);min-height:0}
+aside{display:flex;flex-direction:column;gap:10px;padding:14px;min-height:0;min-width:0;background:#151f2c;overflow:auto}
+h2{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#9eb6cc;margin:4px 0}
+input,button,select{background:#243244;color:inherit;font:inherit;border:1px solid #36465a;border-radius:6px;padding:8px;min-width:0;accent-color:#58d4bd}
+button,select,label{cursor:pointer}button:hover,label:hover{background:#32465c}button:disabled{opacity:.42;cursor:default}
+.primary{background:#74dfcb;color:#10242c;font-weight:600}.primary:hover{background:#92efdb}
+.list{flex:1 1 155px;min-height:84px;overflow:auto;scrollbar-color:#50687d transparent}
+.list button,label.part{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:transparent;border:0;padding:7px;overflow-wrap:anywhere}
+.list button:hover,.list button.selected,label.part:hover{background:#294356}.selected{box-shadow:inset 3px 0 #74dfcb}
+#viewport{min-width:0;position:relative;background:radial-gradient(ellipse at 50% 40%,#293848,#0c131d)}
+canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#tools{position:absolute;top:12px;left:12px;right:12px;align-items:center;display:flex;flex-wrap:wrap;gap:7px}
+#hint{position:absolute;bottom:15px;left:15px;right:15px;color:#b9c9d6;pointer-events:none}
+#status{color:#84dcca;overflow-wrap:anywhere;max-height:80px;overflow:auto}
+.row>*{flex:1}small{color:#a7bacb}fieldset{border:0;padding:0;min-width:0;display:grid;gap:10px;margin:0}
+fieldset label{display:grid;grid-template-columns:18px 1fr;align-items:center;gap:4px}
+#color{width:100%;height:34px;padding:3px}#delete{color:#ffb5a2}
+#preview{width:100%;height:110px;position:relative;background:#0d1724;border-radius:7px;flex-shrink:0}
+@media(max-height:760px){#preview{height:74px}aside{gap:6px;padding:10px}button,input,select{padding:5px}}
+#tools label,#tools button,#tools select{font-size:13px;padding:6px}
+#tools label{display:flex;align-items:center;gap:4px}
+#joinbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;background:#101b28ed;border:1px solid #5ecdbb;border-radius:8px}
+#joinbar[hidden]{display:none}
+#joinbar input{width:55px;padding:5px}
+#jointext{flex-basis:100%;color:#96ebdd}
+#dimensions{font-variant-numeric:tabular-nums;color:#84dcca}
+#hint{background:#101721bd;border-radius:6px;padding:7px;font-size:13px}
+#tools button[aria-pressed=true]{color:#10242c;background:#74dfcb}
+</style>
+<header><strong><b>BLITZ</b> / STUDIO</strong><span>Конструктор 3D</span><button id="load">Открыть проект</button><input id="file" type="file" accept=".json" hidden><button id="save">Сохранить проект</button></header>
+<main><aside>
+<h2>01 · Машина</h2><select id="game"></select><input id="query" placeholder="Поиск по названию">
+<div class="list" id="vehicles"></div><div id="status" role="status"></div>
+<h2>02 · Выбор деталей</h2><canvas id="preview"></canvas>
+<div class="row"><button id="all">Выбрать все</button><button id="none">Снять выбор</button></div>
+<div class="list" id="parts"></div><button id="add" class="primary" disabled>Добавить в сборку</button>
+</aside>
+<section id="viewport"><canvas id="scene"></canvas><div id="tools"><button id="home">Вся сборка</button>
+<label><input type="checkbox" id="surface" checked> Сетка модели</label>
+<label><input type="checkbox" id="floor" checked> Пол</label>
+<label><input type="checkbox" id="snap"> Привязка</label>
+<label>Шаг<select id="step"><option>0.01</option><option>0.05</option><option>0.1</option><option>0.25</option><option selected>0.5</option><option>1</option><option>2</option></select></label>
+<button id="join" aria-pressed="false">Стыковка</button>
+<div id="joinbar" hidden>
+<span id="jointext"></span>
+<input id="cols" aria-label="Ширина в клетках" type="number" min="1" step="1" value="2"> ×
+<input id="rows" aria-label="Высота в клетках" type="number" min="1" step="1" value="2"> клеток
+<button id="attach" class="primary" disabled>Соединить</button><button id="cancel">Отмена</button>
+</div>
+</div><div id="hint">Тяните объект · Shift — высота · Фон или Alt — вращение · Колесо — масштаб</div></section>
+<aside><h2>03 · Сборка <b id="count">0</b></h2><div id="pieces" class="list"></div>
+<fieldset id="edit" disabled><small id="source"></small>
+<small id="dimensions"></small><button id="detach" hidden>Отсоединить</button>
+<h2>Положение</h2><div class="row"><label>X<input type="number" id="x" step="any"></label><label>Y<input type="number" id="y" step="any"></label><label>Z<input type="number" id="z" step="any"></label></div>
+<h2>Поворот · °</h2><div class="row"><label>X<input type="number" id="rx" step="15"></label><label>Y<input type="number" id="ry" step="15"></label><label>Z<input type="number" id="rz" step="15"></label></div>
+<div class="row"><label>×<input id="size" type="number" min=".000001" max="10000" step=".01"></label><input id="color" type="color" aria-label="Цвет"></div>
+<button id="split">Разделить группу</button>
+<div class="row"><button id="copy">Дубликат</button><button id="delete">Убрать</button></div></fieldset>
+<small>Размеры условные. Оставьте лаунчер открытым для загрузки машин.</small></aside></main>
+<script>
+"use strict";
+const games=__GAMES__, language=__LANG__, $=id=>document.getElementById(id);
+const statusText=s=>$("status").textContent=s;
+let catalog=[], donor=[], chosen=new Set(), source="", objects=[], active=-1, busy=false;
+let previewYaw=-.6,previewPitch=.38;
+let anchors=null,restoreGrid=true;
+let yaw=-.65,pitch=.49,zoom=14,focus=[0,0,0];
+const rgb=["#5bcec2","#dca564","#899ee5","#c590cd","#e58576","#89bf83","#bed0d9"];
+const vector=(a,b,f)=>a.map((v,i)=>f(v,b[i])),plus=(a,b)=>vector(a,b,(x,y)=>x+y),minus=(a,b)=>vector(a,b,(x,y)=>x-y),mul=(a,n)=>a.map(x=>x*n);
+const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer;
+function mesh(row){
+ const [name,v,f]=row,points=new Float32Array(decode(v)),faces=new Uint32Array(decode(f));
+ if(!points.length||points.length%3||!faces.length||faces.length%3||typeof name!=="string")throw Error("Некорректная геометрия");
+ let lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+ for(let i=0;i<points.length;i++){
+  const n=points[i],j=i%3;if(!Number.isFinite(n))throw Error("Координаты");
+  lo[j]=Math.min(lo[j],n);hi[j]=Math.max(hi[j],n);
+ }
+ if(faces.some(x=>x>=points.length/3))throw Error("Индексы");
+ return {row:[name,v,f],name,points,faces,lo,hi};
+}
+function bounds(parts){
+ let lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+ for(const p of parts){lo=vector(lo,p.lo,Math.min);hi=vector(hi,p.hi,Math.max)}
+ return {extent:minus(hi,lo),center:mul(plus(lo,hi),.5),span:Math.max(...minus(hi,lo),.00001)};
+}
+function rotate(a,r){
+ let [x,y,z]=a;
+ for(const [i,j,k] of [[1,2,0],[2,0,1],[0,1,2]]){
+  const c=Math.cos(r[k]*Math.PI/180),s=Math.sin(r[k]*Math.PI/180),v=[x,y,z];
+  [v[i],v[j]]=[v[i]*c-v[j]*s,v[i]*s+v[j]*c];[x,y,z]=v;
+ }
+ return [x,y,z];
+}
+function renderer(canvas){
+ const gl=canvas.getContext("webgl2",{antialias:true});
+ if(!gl){statusText("Нужен WebGL 2");throw Error("WebGL 2")}
+ const program=gl.createProgram(),buffers=new Map();
+ function shader(kind,src){
+  const s=gl.createShader(kind);gl.shaderSource(s,"#version 300 es\n"+src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+  gl.attachShader(program,s);
+ }
+ shader(gl.VERTEX_SHADER,`
+ layout(location=0) in vec3 point;
+ uniform vec3 center,pos,rot;
+ uniform vec2 angle,scale;
+ uniform float size;
+ out vec3 view,localPoint;
+ mat2 turn(float t){float c=cos(t),s=sin(t);return mat2(c,s,-s,c);}
+ void main(){
+  vec3 p=(point-center)*size;
+  localPoint=p;
+  p.yz=turn(rot.x)*p.yz;p.zx=turn(rot.y)*p.zx;p.xy=turn(rot.z)*p.xy;
+  p+=pos;
+  p.xy=turn(angle.x)*p.xy;p.yz=turn(angle.y)*p.yz;
+  view=p.xzy;
+  gl_Position=vec4(view.xy*scale,view.z*min(scale.x,scale.y)*.001,1.);
+ }`);
+ shader(gl.FRAGMENT_SHADER,`
+ precision highp float;in vec3 view,localPoint;
+ uniform float cell;
+ uniform int marked;
+ uniform vec3 anchor;
+ uniform vec2 patchSize;
+ uniform int axis;
+ vec2 projectGrid(vec3 p,int a){return a==0?p.yz:(a==1?p.xz:p.xy);}
+ uniform vec3 tint;uniform bool flatColor;out vec4 color;
+ void main(){
+  float light=flatColor?1.:.42+.58*max(0.,dot(normalize(cross(dFdx(view),dFdy(view))),normalize(vec3(-.4,.6,.9))));
+  vec3 base=tint*light;
+  if(cell>0. && !flatColor){
+   vec3 norm=normalize(cross(dFdx(localPoint),dFdy(localPoint)));
+   vec3 n=abs(norm);
+   int a=n.x>=n.y && n.x>=n.z?0:(n.y>=n.z?1:2);
+   vec2 uv=projectGrid(localPoint,a)/cell;
+   vec2 fw=max(fwidth(uv),vec2(.00001));
+   vec2 d=abs(fract(uv+.5)-.5)/fw;
+   float strength=1.-smoothstep(.15,.95,min(d.x,d.y));
+   strength*=1.-smoothstep(.14,.36,max(fw.x,fw.y));
+   if(marked>0 && a==axis){
+    vec3 delta=(localPoint-anchor)/cell;
+    vec2 edge=patchSize*.5-abs(projectGrid(delta,a));
+    if(min(edge.x,edge.y)>=0. && abs(dot(delta,norm))<.32){
+     vec3 accent=marked==1?vec3(.1,1.,.72):vec3(1.,.64,.15);
+     base=mix(base,accent,min(edge.x/fw.x,edge.y/fw.y)<2.?1.:.64);
+    }
+   }
+   base=mix(base,vec3(.83,.96,1.),strength*.55);
+  }
+  color=vec4(base,1.);
+ }`);
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+ const u=name=>gl.getUniformLocation(program,name);
+ function bind(p){
+  if(!buffers.has(p)){
+   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+   const handles=[];
+   for(const [kind,data] of [[gl.ARRAY_BUFFER,p.points],[gl.ELEMENT_ARRAY_BUFFER,p.faces]]){
+    const handle=gl.createBuffer();handles.push(handle);gl.bindBuffer(kind,handle);gl.bufferData(kind,data,gl.STATIC_DRAW);
+   }
+   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+   buffers.set(p,{vao,handles});
+  }
+  gl.bindVertexArray(buffers.get(p).vao);
+ }
+ const points=[],faces=[];
+ for(let i=-40;i<=40;i++)for(const p of [[i/2,-20,0],[i/2,20,0],[-20,i/2,0],[20,i/2,0]]){
+  faces.push(faces.length);points.push(...p);
+ }
+ const grid={points:new Float32Array(points),faces:new Uint32Array(faces)};
+ return function draw(items,small=false,pick=null){
+  const w=canvas.width,h=canvas.height,k=2*Math.min(w,h)/(small?10:zoom);
+  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform2f(u("scale"),k/w,k/h);gl.uniform2f(u("angle"),small?previewYaw:yaw,small?previewPitch:pitch);
+  gl.uniform1f(u("cell"),!small&&!pick&&$("surface").checked?cellSize():0);
+  gl.uniform2fv(u("patchSize"),patchSize());
+  const used=new Set();
+  function paint(obj,color,lines=false){
+   gl.uniform3fv(u("center"),obj.center);gl.uniform3fv(u("pos"),small?obj.pos:minus(obj.pos,focus));
+   const mark=anchors?.findIndex(a=>a.obj===obj)??-1;
+   gl.uniform1i(u("marked"),mark+1);
+   if(mark>=0){
+    gl.uniform3fv(u("anchor"),anchors[mark].point);
+    gl.uniform1i(u("axis"),anchors[mark].axis);
+   }
+   gl.uniform3fv(u("rot"),mul(obj.rot,Math.PI/180));gl.uniform1f(u("size"),obj.size);
+   gl.uniform3fv(u("tint"),color);gl.uniform1i(u("flatColor"),lines||!!pick);
+   for(const p of obj.parts){bind(p);used.add(p);gl.drawElements(lines?gl.LINES:gl.TRIANGLES,p.faces.length,gl.UNSIGNED_INT,0)}
+  }
+  items.forEach((obj,i)=>{
+   const id=i+1,c=[1,3,5].map(j=>parseInt(obj.color.slice(j,j+2),16)/255);
+   paint(obj,pick?[id%256/255,Math.floor(id/256)/255,0]:!small&&i===active?c.map(x=>.16+.84*x):c);
+  });
+  if(!small&&!pick&&$("floor").checked){
+   gl.depthMask(false);paint({parts:[grid],center:[0,0,0],pos:[0,0,0],rot:[0,0,0],size:2*Number($("step").value)},[.22,.31,.4],true);gl.depthMask(true);
+  }
+  if(pick){
+   const pixel=new Uint8Array(4);gl.readPixels(pick[0],pick[1],1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+   return pixel[0]+256*pixel[1]-1;
+  }
+  for(const [p,b] of buffers)if(!used.has(p)){
+   gl.deleteVertexArray(b.vao);for(const h of b.handles)gl.deleteBuffer(h);buffers.delete(p);
+  }
+ };
+}
+const scene=$("scene"),render=renderer(scene),preview=renderer($("preview"));
+function cellSize(){return Number($("step").value)}
+function patchSize(){return ["cols","rows"].map(id=>Math.max(1,Math.round(Number($(id).value)||1)))}
+function draw(){render(objects)}
+function piece(parts,pos,size,color){
+ return {parts,pos,size,color,source,center:bounds(parts).center,rot:[0,0,0]};
+}
+function showDonor(pick=null){
+ const all=bounds(donor);
+ const hit=preview(donor.map((p,i)=>({...piece([p],[0,0,0],7/all.span,chosen.has(i)?"#65efcc":"#47596e"),center:all.center})),true,pick);
+ $("add").disabled=!chosen.size||busy;
+ return hit;
+}
+const thumb=$("preview");
+let start=null;
+thumb.onpointerdown=e=>{
+ thumb.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,previewYaw,previewPitch];
+};
+thumb.onpointermove=e=>{
+ if(!start||!thumb.hasPointerCapture(e.pointerId))return;
+ previewYaw=start[2]+(e.clientX-start[0])*.015;
+ previewPitch=Math.max(-1.57,Math.min(1.57,start[3]+(e.clientY-start[1])*.015));
+ showDonor();
+};
+thumb.onpointerup=e=>{
+ if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<4){
+  const hit=showDonor([Math.floor(e.offsetX),thumb.height-1-Math.floor(e.offsetY)]);
+  if(hit>=0){
+   chosen.has(hit)?chosen.delete(hit):chosen.add(hit);
+   listParts();$("parts").children[hit].scrollIntoView({block:"nearest"});
+  }else showDonor();
+ }
+ start=null;
+};
+for(const canvas of [scene,$("preview")])new ResizeObserver(()=>{
+ canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;canvas===scene?draw():showDonor();
+}).observe(canvas);
+</script>
+<script>
+async function request(path,done){
+ if(busy)return;
+ busy=true;$("game").disabled=true;$("add").disabled=true;
+ statusText(path.includes("/")?"Blender готовит геометрию…":"Читаю каталог игры…");
+ try{
+  const result=await fetch(location.pathname+path,{method:"POST",headers:{"X-Builder":"1"}});
+  const data=await result.json();if(!result.ok)throw Error(data.error||"Ошибка каталога");
+  done(data);
+ }catch(e){statusText(e.message==="Failed to fetch"?"Откройте конструктор из лаунчера заново":e.message)}
+ finally{busy=false;$("game").disabled=false;$("add").disabled=!chosen.size}
+}
+function button(parent,text,action){
+ const el=document.createElement("button");el.textContent=text;el.onclick=action;parent.append(el);return el;
+}
+function listVehicles(){
+ const box=$("vehicles"),q=$("query").value.trim().toLowerCase();box.replaceChildren();
+ let count=0;
+ catalog.forEach(([name,nation,enabled],i)=>{
+  if(!(name+" "+nation).toLowerCase().includes(q))return;
+  const btn=button(box,name,()=>{
+   if(busy)return;
+   box.querySelector(".selected")?.classList.remove("selected");btn.classList.add("selected");
+   donor=[];chosen.clear();listParts();
+   request($("game").value+"/"+i,rows=>{
+    donor=rows.map(mesh);source=games[$("game").value]+" · "+name;
+    statusText(name+" · "+donor.length);listParts();
+   });
+  });
+  btn.disabled=!enabled;btn.title=enabled?nation:"Нет доступной геометрии";count++;
+ });
+ if(!count)box.textContent="Нет результатов";
+}
+function listParts(){
+ const box=$("parts");box.replaceChildren();
+ donor.forEach((p,i)=>{
+  const label=document.createElement("label"),check=document.createElement("input");
+  label.className="part";check.type="checkbox";check.checked=chosen.has(i);
+  check.onchange=()=>{check.checked?chosen.add(i):chosen.delete(i);showDonor()};
+  label.append(check,p.name);box.append(label);
+ });
+ showDonor();
+}
+const catalogs=new Map();
+function changeGame(){
+ const key=$("game").value;location.hash=key;
+ catalog=[];donor=[];chosen.clear();$("query").value="";$("vehicles").replaceChildren();listParts();
+ function show(rows){catalogs.set(key,rows);catalog=rows;listVehicles();statusText(games[key]+" · "+rows.length)}
+ if(catalogs.has(key))show(catalogs.get(key));else request(key,show);
+}
+$("game").onchange=changeGame;$("query").oninput=listVehicles;
+$("all").onclick=()=>{chosen=new Set(donor.keys());listParts()};
+$("none").onclick=()=>{chosen.clear();listParts()};
+$("add").onclick=()=>{
+ if(!chosen.size)return;
+ const parts=[...chosen].map(i=>donor[i]);
+ const obj=piece(parts,[0,0,0],7/bounds(donor).span,rgb[objects.length%rgb.length]);
+ if(objects.length){
+  const edge=Math.max(...objects.map(o=>o.pos[0]+bounds(o.parts).span*o.size*.55));
+  obj.pos=[edge+bounds(parts).span*obj.size*.55+cellSize(),focus[1],focus[2]];
+ }
+ objects.push(obj);
+ select(objects.length-1);fit();
+};
+const coords=["x","y","z"],angles=["rx","ry","rz"];
+function fields(){
+ const obj=objects[active];$("edit").disabled=!obj;$("source").textContent=obj?.source||"";
+ $("split").disabled=!obj||obj.parts.length<2||!!obj.link;
+ $("detach").hidden=!obj?.link;
+ $("dimensions").textContent=obj?"Размер до поворота X × Y × Z · "+bounds(obj.parts).extent.map(n=>+((n*obj.size)/cellSize()).toFixed(3)).join(" × ")+" кл.":"";
+
+ for(const [keys,values] of [[coords,obj?.pos],[angles,obj?.rot]])keys.forEach((key,i)=>$(key).value=values?values[i]:"");
+ $("size").value=obj?+obj.size.toPrecision(6):"";$("color").value=obj?.color||"#aaaaaa";
+}
+function select(i){
+ if(anchors)endJoin();
+ active=i;$("count").textContent=objects.length;$("save").disabled=!objects.length;
+ $("pieces").replaceChildren();
+ objects.forEach((o,j)=>{
+  const btn=button($("pieces"),o.parts.length===1?o.parts[0].name:"Группа · "+o.parts.length,()=>select(j));
+  if(o.link)btn.textContent="⛓ "+btn.textContent;btn.title=o.source;btn.style.borderLeft="4px solid "+o.color;
+  if(j===active)btn.className="selected";
+ });
+ fields();draw();
+}
+function fit(){
+ let lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+ for(const o of objects){
+  const half=bounds(o.parts).span*o.size*.87;
+  lo=vector(lo,o.pos.map(x=>x-half),Math.min);hi=vector(hi,o.pos.map(x=>x+half),Math.max);
+ }
+ focus=objects.length?mul(plus(lo,hi),.5):[0,0,0];zoom=objects.length?Math.max(.000001,...minus(hi,lo))*1.08:14;draw();
+}
+$("home").onclick=fit;
+$("surface").onchange=$("floor").onchange=draw;
+$("step").onchange=()=>{if(anchors)resetAnchors();fields();draw()};
+function snap(x){const s=Number($("step").value);return $("snap").checked?Math.round(x/s)*s:x}
+for(const [keys,prop] of [[coords,"pos"],[angles,"rot"]])keys.forEach((key,i)=>{
+ $(key).onchange=()=>{const v=$(key).valueAsNumber;if(Number.isFinite(v)){
+  const obj=objects[active],values=[...obj[prop]];values[i]=v;
+  transformGroup(obj,{[prop]:values});
+  if(prop==="pos"&&Math.hypot(...minus(obj.pos,focus))>zoom*.5)focus=[...obj.pos];
+ }fields();draw()};
+});
+$("size").onchange=()=>{const n=$("size").valueAsNumber;if(n>0&&n<=10000)transformGroup(objects[active],{size:n});fields();draw()};
+$("color").oninput=()=>{objects[active].color=$("color").value;draw()};
+$("color").onchange=()=>select(active);
+$("copy").onclick=()=>{
+ const obj=objects[active];objects.push({...obj,link:null,pos:plus(obj.pos,[Number($("step").value),0,0]),rot:[...obj.rot]});select(objects.length-1);
+};
+$("delete").onclick=()=>{unlink(objects[active]);objects.splice(active,1);select(Math.min(active,objects.length-1))};
+$("split").onclick=()=>{
+ const obj=objects[active];
+ const pieces=obj.parts.map(p=>{
+  const center=bounds([p]).center;
+  const delta=rotate(mul(minus(center,obj.center),obj.size),obj.rot);
+  return {...obj,parts:[p],center,pos:plus(obj.pos,delta),rot:[...obj.rot]};
+ });
+ objects.splice(active,1,...pieces);select(active);
+};
+// A rigid set keeps separate meshes, colors and editable world transforms.
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unitVector=v=>mul(v,1/Math.hypot(...v));
+const axes=[[1,0,0],[0,1,0],[0,0,1]];
+const frame=r=>axes.map(v=>rotate(v,r));
+const inverse=(v,basis)=>basis.map(axis=>dot(axis,v));
+const applyBasis=(v,basis)=>basis[0].map((_,j)=>v.reduce((sum,n,i)=>sum+n*basis[i][j],0));
+function euler([x,y,z]){
+ const c=Math.hypot(x[0],x[1]);
+ return mul([c>1e-8?Math.atan2(y[2],z[2]):Math.atan2(-z[1],y[1]),
+             Math.atan2(-x[2],c),c>1e-8?Math.atan2(x[1],x[0]):0],180/Math.PI);
+}
+const linked=(a,b)=>a===b||!!a.link&&a.link===b.link;
+function transformGroup(obj,changes){
+ const next={...obj,...changes};
+ if(obj.link){
+  const before=frame(obj.rot),after=frame(next.rot);
+  const map=v=>changes.rot?applyBasis(inverse(v,before),after):v;
+  for(const other of objects)if(other!==obj&&linked(obj,other)){
+   other.pos=plus(next.pos,mul(map(minus(other.pos,obj.pos)),next.size/obj.size));
+   if(changes.rot)other.rot=euler(frame(other.rot).map(map));
+   if(changes.size)other.size*=next.size/obj.size;
+  }
+ }
+ Object.assign(obj,changes);
+}
+function unlink(obj){
+ if(!obj?.link)return;
+ const rest=objects.filter(o=>o!==obj&&linked(o,obj));
+ obj.link=null;if(rest.length===1)rest[0].link=null;
+}
+$("detach").onclick=()=>{unlink(objects[active]);select(active)};
+
+// Cast an orthographic cursor ray in the object's unrotated coordinate system.
+const planeAxes=axis=>[[1,2],[0,2],[0,1]][axis];
+function surfaceHit(obj,x,y){
+ const scale=zoom/Math.min(scene.width,scene.height);
+ const rx=(x-scene.width/2)*scale,ry=(scene.height/2-y)*scale;
+ const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const basis=frame(obj.rot);
+ const offset=[c*rx+s*sp*ry,-s*rx+c*sp*ry,cp*ry];
+ const origin=inverse(plus(minus(focus,obj.pos),offset),basis);
+ const ray=inverse([s*cp,c*cp,-sp],basis);
+ let nearest=Infinity,normal;
+ for(const part of obj.parts){
+  const {points,faces}=part;
+  const point=i=>[(points[3*i]-obj.center[0])*obj.size,(points[3*i+1]-obj.center[1])*obj.size,(points[3*i+2]-obj.center[2])*obj.size];
+  for(let i=0;i<faces.length;i+=3){
+   const a=point(faces[i]),b=minus(point(faces[i+1]),a),d=minus(point(faces[i+2]),a);
+   const p=cross(ray,d),det=dot(b,p);
+   if(Math.abs(det)<1e-20)continue;
+   const t=minus(origin,a),u=dot(t,p)/det;
+   if(u<0||u>1)continue;
+   const q=cross(t,b),v=dot(ray,q)/det;
+   if(v<0||u+v>1)continue;
+   const distance=dot(d,q)/det;
+   if(distance<nearest){
+    nearest=distance;normal=unitVector(cross(b,d));
+    if(dot(normal,ray)>0)normal=mul(normal,-1);
+   }
+  }
+ }
+ if(!normal)return null;
+ const n=normal.map(Math.abs),axis=n.indexOf(Math.max(...n)),[i,j]=planeAxes(axis);
+ const hit=plus(origin,mul(ray,nearest)),point=[...hit],dims=patchSize(),cell=cellSize();
+ // Odd widths center on cells, even widths on grid intersections.
+ for(const [k,width] of [[i,dims[0]],[j,dims[1]]]){
+  const h=width%2/2;
+  point[k]=(Math.round(hit[k]/cell-h)+h)*cell;
+ }
+ point[axis]-=dot(minus(point,hit),normal)/normal[axis];
+ const tangent=unitVector(minus(axes[i],mul(axes[axis],normal[i]/normal[axis])));
+ return {obj,point,axis,normal,tangent,hit};
+}
+function resetAnchors(){
+ anchors=[];$("attach").disabled=true;
+ $("jointext").textContent="1 · Щёлкните по основе или растяните прямоугольник на её поверхности.";
+}
+function endJoin(){
+ patchDrag=null;
+ anchors=null;$("joinbar").hidden=true;$("join").setAttribute("aria-pressed","false");
+ $("surface").checked=restoreGrid;$("surface").disabled=false;$("edit").disabled=active<0;draw();
+}
+$("join").onclick=()=>{
+ if(anchors)return endJoin();
+ if(objects.length<2){statusText("Добавьте в сборку хотя бы два объекта");return}
+ $("joinbar").hidden=false;$("join").setAttribute("aria-pressed","true");
+ restoreGrid=$("surface").checked;$("surface").checked=true;$("surface").disabled=true;$("edit").disabled=true;
+ resetAnchors();draw();
+};
+$("cancel").onclick=endJoin;
+for(const id of ["cols","rows"])$(id).onchange=()=>{
+ $(id).value=Math.max(1,Math.round(Number($(id).value)||1));resetAnchors();draw();
+};
+function chooseAnchor(a){
+ if(anchors.length===2||anchors.length&&anchors[0].obj===a.obj)resetAnchors();
+ if(anchors.length&&linked(anchors[0].obj,a.obj)){
+  $("jointext").textContent="Объекты уже соединены. Выберите другую группу.";return;
+ }
+ anchors.push(a);
+ $("attach").disabled=anchors.length!==2;
+ $("jointext").textContent=anchors.length===1?
+  "2 · Выберите такую же площадку на переносимом объекте.":
+  "Основа останется на месте. Вторая площадка совместится с первой.";
+}
+function joinAnchors(base,moving){
+ const n=mul(rotate(base.normal,base.obj.rot),-1),u=rotate(base.tangent,base.obj.rot);
+ const destination=[u,cross(n,u),n];
+ const local=[moving.tangent,cross(moving.normal,moving.tangent),moving.normal];
+ const rot=euler(axes.map(v=>applyBasis(inverse(v,local),destination)));
+ const contact=plus(base.obj.pos,rotate(base.point,base.obj.rot));
+ const pos=minus(contact,rotate(moving.point,rot));
+ const members=objects.filter(o=>linked(o,base.obj)||linked(o,moving.obj));
+ transformGroup(moving.obj,{pos,rot});
+ const link=crypto.randomUUID();
+ for(const o of members)o.link=link;
+ select(objects.indexOf(moving.obj));fit();
+}
+$("attach").onclick=()=>{if(anchors?.length===2)joinAnchors(...anchors)};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&anchors)endJoin()});
+let drag=null,patchDrag=null;
+scene.onpointerdown=e=>{
+ const i=render(objects,false,[Math.floor(e.offsetX),scene.height-1-Math.floor(e.offsetY)]);
+ if(anchors&&i>=0&&!e.altKey){
+  const hit=surfaceHit(objects[i],e.offsetX,e.offsetY);
+  if(!hit){$("jointext").textContent="Выберите точку внутри видимой поверхности";draw();return}
+  if(!anchors.length||anchors.length===2){
+   resetAnchors();
+   scene.setPointerCapture(e.pointerId);
+   patchDrag={hit,x:e.offsetX,y:e.offsetY};
+  }
+  chooseAnchor(hit);draw();return;
+ }
+ scene.setPointerCapture(e.pointerId);
+ drag={x:e.clientX,y:e.clientY,yaw,pitch,i:e.altKey?-1:i,pos:objects[i]?.pos};
+ if(i>=0&&!e.altKey)select(i);else draw();
+};
+scene.onpointermove=e=>{
+ if(patchDrag&&anchors?.length===1&&scene.hasPointerCapture(e.pointerId)){
+  const {hit:a,x,y}=patchDrag;
+  if(Math.hypot(x-e.offsetX,y-e.offsetY)<5)return;
+  // Intersect the cursor with the first surface plane without re-scanning the mesh.
+  const dx=(e.offsetX-x)*zoom/Math.min(scene.width,scene.height);
+  const dy=(y-e.offsetY)*zoom/Math.min(scene.width,scene.height);
+  const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const basis=frame(a.obj.rot);
+  const delta=inverse([c*dx+s*sp*dy,-s*dx+c*sp*dy,cp*dy],basis);
+  const ray=inverse([s*cp,c*cp,-sp],basis);
+  const angle=dot(ray,a.normal);
+  if(Math.abs(angle)<.03)return;
+  const last=plus(a.hit,minus(delta,mul(ray,dot(delta,a.normal)/angle)));
+  const point=[...a.hit],step=cellSize();
+  const [horizontal,vertical]=planeAxes(a.axis);
+  for(const [j,id] of [[horizontal,"cols"],[vertical,"rows"]]){
+   const first=Math.floor(a.hit[j]/step),end=Math.floor(last[j]/step);
+   $(id).value=Math.abs(end-first)+1;
+   point[j]=(first+end+1)*step/2;
+  }
+  point[a.axis]-=dot(minus(point,a.hit),a.normal)/a.normal[a.axis];
+  anchors[0]={...a,point};draw();return;
+ }
+ if(!drag||!scene.hasPointerCapture(e.pointerId))return;
+ const x=e.clientX-drag.x,y=e.clientY-drag.y;
+ if(drag.i<0){yaw=drag.yaw+x*.01;pitch=Math.max(-1.57,Math.min(1.57,drag.pitch+y*.01))}
+ else{
+  const unit=zoom/Math.min(scene.width,scene.height);
+  const delta=e.shiftKey?[0,0,-y]:[x*Math.cos(yaw)-y*Math.sin(yaw)*Math.sin(pitch),-x*Math.sin(yaw)-y*Math.cos(yaw)*Math.sin(pitch),-y*Math.cos(pitch)];
+  transformGroup(objects[drag.i],{pos:plus(drag.pos,mul(delta,unit).map(snap))});fields();
+ }
+ draw();
+};
+scene.onlostpointercapture=()=>{drag=null;patchDrag=null};
+scene.onwheel=e=>{e.preventDefault();zoom=Math.max(1e-8,zoom*Math.exp(e.deltaY*.001));draw()};
+$("save").onclick=()=>{
+ const meshes=[...new Set(objects.flatMap(o=>o.parts))],ids=new Map(meshes.map((p,i)=>[p,i]));
+ const project={version:1,grid:{step:$("step").value,surface:$("surface").checked,floor:$("floor").checked,snap:$("snap").checked,patch:patchSize()},meshes:meshes.map(p=>p.row),items:objects.map(o=>({...o,parts:o.parts.map(p=>ids.get(p))}))};
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(project)],{type:"application/json"}));
+ a.download="Blitz-Studio-"+Date.now()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;e.target.value="";
+ try{
+  if(file.size>256*1024*1024)throw Error();
+  const data=JSON.parse(await file.text());
+  if(data.version!==1||!data.items.length||data.items.length>10000)throw Error();
+  const meshes=data.meshes.map(mesh);
+  const items=data.items.map(o=>{
+   if(![o.pos,o.rot].every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))||
+      !Number.isFinite(o.size)||o.size<=0||!/^#[0-9a-f]{6}$/i.test(o.color)||typeof o.source!=="string")throw Error();
+   const parts=o.parts.map(i=>Number.isInteger(i)&&meshes[i]);
+   if(!parts.length||parts.some(p=>!p))throw Error();
+   return {...piece(parts,o.pos,o.size,o.color),rot:o.rot,source:o.source,link:typeof o.link==="string"?o.link:null};
+  });
+  if(objects.length&&!confirm("Заменить текущую сборку проектом из файла?"))return;
+  if(anchors)endJoin();
+  if(data.grid){
+   if(Array.from($("step").options).some(o=>o.value===data.grid.step))$("step").value=data.grid.step;
+   for(const id of ["surface","floor","snap"])if(typeof data.grid[id]==="boolean")$(id).checked=data.grid[id];
+   if(Array.isArray(data.grid.patch)&&data.grid.patch.length===2&&data.grid.patch.every(v=>Number.isSafeInteger(v)&&v>0)){
+    [$("cols").value,$("rows").value]=data.grid.patch;
+   }
+  }
+  objects=items;select(0);fit();
+ }catch{statusText("Не удалось прочитать проект")}
+};
+for(const [key,name] of Object.entries(games))$("game").add(new Option(name,key));
+if(Object.hasOwn(games,location.hash.slice(1)))$("game").value=location.hash.slice(1);
+select(-1);changeGame();
+</script></html>

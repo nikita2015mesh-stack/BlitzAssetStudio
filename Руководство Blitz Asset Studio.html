@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Руководство Blitz Asset Studio</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #16262d;
+      --muted: #435b64;
+      --line: #cddbdc;
+      --paper: #fff;
+      --background: #f0f5f4;
+      --accent: #00665c;
+      --highlight: #e6f4f0;
+      font: 16px/1.6 "Segoe UI", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--background); }
+    a { color: var(--accent); text-underline-offset: .18em; }
+    :focus-visible { outline: 3px solid #007b70; outline-offset: 4px; }
+    .wrap { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1rem, 5vw, 3.5rem); }
+
+    .hero {
+      color: #fff;
+      background: #102b31;
+      padding-block: clamp(2.5rem, 7vw, 5rem) 2.8rem;
+      border-bottom: .35rem solid #54c9b3;
+    }
+    .hero p { color: #cde3e3; max-width: 49rem; margin: .75rem 0 0; }
+    .hero .subtitle { color: #a4e7d8; margin: 0; font-weight: 650; }
+    h1 { font-size: clamp(2.3rem, 7vw, 4.4rem); line-height: 1.05; letter-spacing: -.045em; margin: .65rem 0 .85rem; }
+    h2 { font-size: clamp(1.65rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: -.025em; margin: 0 0 1rem; }
+    h3 { font-size: 1.14rem; margin: 1.4rem 0 .45rem; }
+    p { margin: .55rem 0 .9rem; }
+
+    nav { border-bottom: 1px solid var(--line); background: var(--paper); }
+    nav ul { display: flex; flex-wrap: wrap; gap: .45rem 1.25rem; list-style: none; margin-block: 0; padding-block: .85rem; }
+    nav a { display: inline-block; font-weight: 650; padding: .18rem 0; }
+    main { padding-block: 2rem 3rem; }
+    section { scroll-margin-block: 1.2rem; }
+    section + section { margin-top: 2.1rem; }
+    .lead { max-width: 52rem; color: var(--muted); }
+    .start, .note { border: 1px solid var(--line); border-radius: .65rem; }
+    .start { background: var(--paper); padding: clamp(1rem, 4vw, 2rem); }
+    .start ol { margin: .75rem 0 0; padding-left: 1.5rem; }
+    .start li + li { margin-top: .35rem; }
+    .note { background: var(--highlight); margin: 1rem 0 0; padding: .8rem 1rem; }
+
+    .table { background: var(--paper); overflow-x: auto; border: 1px solid var(--line); border-radius: .65rem; }
+    table { border-collapse: collapse; width: 100%; }
+    thead { background: #dcebe8; }
+    th, td { padding: .72rem .95rem; text-align: left; vertical-align: top; }
+    tbody tr + tr { border-top: 1px solid var(--line); }
+    tbody th { width: 30%; font-weight: 650; color: #123d40; }
+    code, kbd { font: .9em/1.35 Consolas, monospace; overflow-wrap: anywhere; }
+    code { background: #edf2f2; padding: .13em .24em; border-radius: .2rem; }
+    kbd { background: var(--paper); border: 1px solid #aebfc2; border-radius: .22rem; padding: .08em .35em; }
+    footer { border-top: 1px solid var(--line); color: var(--muted); padding-block: 1.15rem; }
+    footer p { margin: 0; }
+
+    @media (max-width: 40rem) {
+      th, td { padding: .65rem; }
+      tbody th { width: 38%; }
+    }
+    @media print {
+      body, nav, .hero { color: #000; background: #fff; }
+      .hero p, .hero .subtitle { color: #223b40; }
+      .hero { padding-block: 1rem; }
+      nav { display: none; }
+      main { padding-block: 1rem; }
+      h2, h3 { break-after: avoid; }
+      tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero" id="top">
+    <div class="wrap">
+      <p class="subtitle">Руководство пользователя · Windows и Blender</p>
+      <h1>Blitz Asset Studio</h1>
+      <p>Локальный каталог ресурсов Tanks Blitz. Помогает найти модель, посмотреть данные и сохранить редактируемую сцену Blender, а также распаковать или конвертировать отдельные файлы.</p>
+    </div>
+  </header>
+  <nav aria-label="Разделы руководства">
+    <ul class="wrap">
+      <li><a href="#start">Быстрый старт</a></li>
+      <li><a href="#catalog">Каталог</a></li>
+      <li><a href="#actions">Кнопки</a></li>
+      <li><a href="#preferences">Настройки</a></li>
+      <li><a href="#blender">Панель Blender</a></li>
+      <li><a href="#help">Частые вопросы</a></li>
+    </ul>
+  </nav>
+
+  <main class="wrap">
+    <section class="start" id="start" aria-labelledby="start-heading">
+      <h2 id="start-heading">Открыть танк в Blender</h2>
+      <ol>
+        <li>Запустите <strong>Launch Blitz Asset Studio.cmd</strong> двойным щелчком в папке проекта.</li>
+        <li>Укажите папку Tanks Blitz и нажмите <strong>Сканировать ресурсы</strong>.</li>
+        <li>Откройте <strong>Танки</strong>. В поле поиска введите, например, <code>121B</code> или <code>Ch25_121_mod_1971B</code>.</li>
+        <li>Выберите строку и нажмите <strong>Импортировать сцену SC2</strong>. Укажите путь к новому файлу <code>.blend</code> за пределами папки игры.</li>
+        <li>Если модель в Blender серая, наведите курсор на 3D-вид и выберите <kbd>Z</kbd> → <strong>Material Preview</strong>.</li>
+      </ol>
+      <p class="note"><strong>Что требуется.</strong> Приложение использует Python 3.13 с Tkinter. Для упакованных ресурсов укажите рабочий <code>dvpl.exe</code>. Для импорта моделей нужен Blender 5.3 с дополнением <code>io_scene_dava</code>.</p>
+    </section>
+
+    <section id="catalog" aria-labelledby="catalog-heading">
+      <h2 id="catalog-heading">Каталог и поиск</h2>
+      <p class="lead">Программа просматривает выбранную папку рекурсивно. Категории помогают найти ресурс по назначению, а вкладка <strong>Все файлы</strong> показывает полное содержимое каталога.</p>
+      <div class="table">
+        <table aria-label="Вкладки настольного окна">
+          <thead><tr><th scope="col">Вкладка</th><th scope="col">Что показывает</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Танки</th><td>Одна строка на модель, у которой найдена пара SC2 и SCG. Колонка <strong>Танк</strong> показывает игровую иконку и название. Следом идут имя исходного SC2, формат, нация и суммарный размер пары на диске. Для моделей без названия в локализации показывается читаемое имя файла.</td></tr>
+            <tr><th scope="row">Карты</th><td>Файлы из веток карт и загрузочные изображения клиента. В предпросмотре изображение можно открыть в Blender. Для SC2 с соседним SCG доступна отдельная команда открытия 3D-сцены.</td></tr>
+            <tr><th scope="row">Ангары</th><td>Сцены ангаров и отдельные предметы декора. Выберите <strong>Ангары</strong> или <strong>Кастомизация</strong>. Миниатюры строятся в Blender из ресурсов клиента. Команда <strong>Предварительный просмотр</strong> показывает рендер крупнее, а <strong>Показать файлы</strong> открывает связанные ресурсы.</td></tr>
+            <tr><th scope="row">Объекты окружения</th><td>Модели и другие ресурсы окружения, выделенные по расположению и формату.</td></tr>
+            <tr><th scope="row">Текстуры</th><td>Миниатюры читаемых DDS, PNG и WebP. Для однозначно связанных ресурсов рядом показано название танка или ангара. В разделе также видны файлы PVR.</td></tr>
+            <tr><th scope="row">Анимации</th><td>Файлы ANIM и текстовые ресурсы ANIMATION. У известных действий есть подписи, например «Выстрел». У связанного клипа показаны название и изображение танка или ангара. В окне просмотра ANIM доступны длительность и список треков.</td></tr>
+            <tr><th scope="row">Звуки</th><td>Аудиофайлы и контейнеры, в том числе банки Wwise из <code>Data/WwiseSound</code>.</td></tr>
+            <tr><th scope="row">Все файлы</th><td>Записи со всех проверенных папок, включая неизвестные расширения. Поддержка конвертации зависит от формата.</td></tr>
+            <tr><th scope="row">Настройки</th><td>Пути к игре, распаковщику и Blender.</td></tr>
+            <tr><th scope="row">Журнал операций</th><td>Итоги сканирования, пути сохранённых результатов, предупреждения об импорте и ошибки.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Как сузить список</h3>
+      <ul>
+        <li><strong>Название или путь</strong> ищет по словам в записи. В списке моделей можно вводить игровое название или ID.</li>
+        <li><strong>Нация</strong> доступна во вкладке <strong>Танки</strong>. Пустое значение показывает все нации.</li>
+        <li><strong>Показать файлы</strong> раскрывает отдельные файлы во вкладке <strong>Танки</strong>, включая вспомогательные сцены и коллизии.</li>
+        <li><strong>Расширение</strong> работает в списках файлов. Введите <code>scg</code>, чтобы найти геометрию, или <code>dvpl</code>, чтобы увидеть упакованные файлы.</li>
+        <li>Щелчок по заголовку <strong>Танк</strong> сортирует по игровому названию, а по заголовку <strong>Размер</strong> — по размеру файла или пары. Повторный щелчок меняет направление. <strong>Предыдущая</strong> и <strong>Следующая</strong> переключают страницы.</li>
+      </ul>
+    </section>
+
+    <section id="actions" aria-labelledby="actions-heading">
+      <h2 id="actions-heading">Кнопки настольного приложения</h2>
+      <p class="lead">Нажмите <strong>Действия ▾</strong> в нужной строке или щёлкните по ней правой кнопкой мыши. С клавиатуры выделите строку и нажмите <kbd>Enter</kbd>. Для пакетной распаковки выделите несколько строк с <kbd>Ctrl</kbd> или <kbd>Shift</kbd> и откройте меню одной из них.</p>
+      <div class="table">
+        <table aria-label="Кнопки и результаты операций">
+          <thead><tr><th scope="col">Кнопка</th><th scope="col">Что делает</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Выбрать папку игры</th><td>Открывает Проводник для выбора папки клиента и сохраняет выбранный путь.</td></tr>
+            <tr><th scope="row">Сканировать ресурсы</th><td>Пересобирает каталог, ищет пары SC2/SCG и игровые названия танков. Внизу виден ход проверки.</td></tr>
+            <tr><th scope="row">Распаковать…</th><td>Извлекает DVPL из строки в указанную папку с сохранением относительных путей. Для строки танка обрабатывает упакованные файлы из пары SC2/SCG. При множественном выделении используйте <strong>Распаковать выбранные DVPL…</strong>. Распаковщик получает рабочие копии исходников.</td></tr>
+            <tr><th scope="row">Распаковать папку…</th><td>Обрабатывает все найденные DVPL в выбранной папке игры и её подпапках. Сначала нужен каталог, созданный сканированием.</td></tr>
+            <tr><th scope="row">Импортировать геометрию SCG…</th><td>Для отдельного SCG загружает группы геометрии с именами вида <code>PolygonGroup</code>, сохраняет новый <code>.blend</code> и открывает его в Blender.</td></tr>
+            <tr><th scope="row">Импортировать статическую сцену SC2…</th><td>Собирает сцену из пары SC2/SCG. Использует имена узлов, их положение, уровни детализации и ссылки на материалы. Поддерживаемые текстуры упаковываются в выходной <code>.blend</code>.</td></tr>
+            <tr><th scope="row">Анимация в Blender…</th><td>Для целого танка выберите <strong>Демо отдачи</strong> или <strong>Демо наведения</strong>. В списке также есть связанные игровые клипы ANIM с указанием их сцены. Нажмите <strong>Открыть в Blender</strong> для просмотра или <strong>Сохранить .blend…</strong> для выгрузки. Пробел в Blender запускает воспроизведение. Причины пропуска клипов указаны в журнале операций.</td></tr>
+            <tr><th scope="row">Управление танком</th><td>Открывает выбранную машину с текстурами в отдельном полигоне Unity. Движение — <kbd>WASD</kbd>. Камера вращается мышью, башня следует за камерой. <kbd>ПКМ</kbd> включает прицел, <kbd>ЛКМ</kbd> или <kbd>Пробел</kbd> стреляют по мишеням. <kbd>1</kbd>–<kbd>3</kbd> выбирают снаряд, <kbd>R</kbd> перезаряжает, <kbd>Backspace</kbd> сбрасывает полигон.</td></tr>
+            <tr><th scope="row">Просмотр карточки танка</th><td>Открывает карточку выбранного танка с характеристиками и кнопками открытия модели в Blender.</td></tr>
+            <tr><th scope="row">Карточка для печати</th><td>В карточке танка нажмите эту кнопку, затем в браузере выберите <strong>Печать</strong> или Ctrl+P. Выберите принтер или сохранение в PDF. Для подробной карточки выберите комплектацию перед печатью. Печатайте в масштабе 100%, вырежьте квадрат 10 × 10 см по сплошной рамке и сложите по пунктиру изображением наружу. Получится карточка 5 × 10 см. Файлы остаются в <code>.local/print-cards</code>.</td></tr>
+            <tr><th scope="row">Предварительный просмотр</th><td>Для модели показывает сведения о геометрии и сцене, а для найденной игровой иконки — изображение при наличии FFmpeg. Для PNG показывает картинку, для текстовых ресурсов — фрагмент, для BNK — список встроенных записей.</td></tr>
+            <tr><th scope="row">Открыть с анимацией…</th><td>Из предпросмотра танка открывает выбор движения и экспорт. Кнопка <strong>Открыть статическую 3D-модель</strong> сразу открывает модель из <code>.local/previews</code>.</td></tr>
+            <tr><th scope="row">Открыть папку ресурса</th><td>Открывает в Проводнике исходную папку выбранного ресурса.</td></tr>
+            <tr><th scope="row">Конвертировать…</th><td>Создаёт новый PNG для поддерживаемых изображений либо WAV или OGG для аудио, которое декодирует установленный FFmpeg. Расширение выходного файла задаёт формат.</td></tr>
+            <tr><th scope="row">Прослушать первые 12 секунд</th><td>Появляется в предпросмотре подходящего аудиофайла. FFmpeg готовит короткий WAV для прослушивания.</td></tr>
+            <tr><th scope="row">Извлечь WEM…</th><td>Сохраняет встроенные записи выбранного BNK в отдельную папку. Для части игровых WEM потребуется специализированный декодер.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Во время длительной операции приложение показывает прогресс. Для распаковки и экспорта выбирайте свободный путь за пределами игры. Существующий результат защищён от перезаписи.</p>
+    </section>
+
+    <section id="preferences" aria-labelledby="preferences-heading">
+      <h2 id="preferences-heading">Настройки</h2>
+      <div class="table">
+        <table aria-label="Поля настроек">
+          <thead><tr><th scope="col">Поле или кнопка</th><th scope="col">Что указать</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Папка игры</th><td>Корень клиента, например <code>C:GamesTanks_Blitz</code>.</td></tr>
+            <tr><th scope="row">Распаковщик DVPL</th><td>Полный путь к имеющемуся <code>dvpl.exe</code>.</td></tr>
+            <tr><th scope="row">Исполняемый файл Blender</th><td>Путь к <code>blender.exe</code>, который студия запускает для сборки и открытия сцены.</td></tr>
+            <tr><th scope="row">Обзор…</th><td>Открывает диалог выбора папки или файла для соседнего поля.</td></tr>
+            <tr><th scope="row">Сохранить настройки</th><td>Записывает введённые пути. После смены папки игры снова нажмите <strong>Сканировать ресурсы</strong>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="lead">Путь к FFmpeg задаётся через системный <code>PATH</code>. Он нужен для конвертации, предпросмотра и миниатюр игровых иконок WebP. Миниатюры загружаются в фоне по мере прокрутки таблицы.</p>
+    </section>
+
+    <section id="blender" aria-labelledby="blender-heading">
+      <h2 id="blender-heading">Панель Blitz в Blender</h2>
+      <p class="lead">Установите и включите дополнения из <code>dist/blitz_asset_studio.zip</code> и <code>io_scene_dava</code>. В 3D-виде нажмите <kbd>N</kbd> и выберите вкладку <strong>Blitz</strong>. Импорт из панели добавляет объекты в текущую сцену.</p>
+      <div class="table">
+        <table aria-label="Элементы панели Blitz">
+          <thead><tr><th scope="col">Элемент панели</th><th scope="col">Действие</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Папка игры, dvpl.exe</th><td>Задают, где искать ресурсы и какой распаковщик запускать.</td></tr>
+            <tr><th scope="row">Загрузить настройки</th><td>Значок рядом со сканированием подставляет сохранённые путь к игре и путь к DVPL.</td></tr>
+            <tr><th scope="row">Сканировать ресурсы, Поиск</th><td>Собирают список SC2 и SCG. Введите часть пути или имени для фильтрации и выберите строку.</td></tr>
+            <tr><th scope="row">Импорт текстур</th><td>При сборке SC2 подключает поддерживаемые карты по ссылкам из сцены.</td></tr>
+            <tr><th scope="row">Импорт анимаций</th><td>Включает поле <strong>Часть имени клипа</strong> для поиска по ссылкам выбранной сцены.</td></tr>
+            <tr><th scope="row">Управление танком</th><td>Включает поле <strong>Башня/орудие</strong> для выбора комплектации и создания объектов управления.</td></tr>
+            <tr><th scope="row">Импортировать сцену SC2</th><td>Собирает модель с учётом отмеченных параметров.</td></tr>
+            <tr><th scope="row">Import SCG</th><td>Загружает исходные группы мешей. Для имён, иерархии и материалов используйте импорт сцены SC2.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="help" aria-labelledby="help-heading">
+      <h2 id="help-heading">Частые вопросы</h2>
+      <h3>Почему модель серая?</h3>
+      <p>Переключите 3D-вид в <strong>Material Preview</strong> через <kbd>Z</kbd>. Если модель остаётся серой, загляните в <strong>Журнал операций</strong>. При импорте из панели Blender также проверьте флажок <strong>Импорт текстур</strong>. Для 121B подтверждены материалы корпуса и гусениц с картами цвета, шероховатости и металличности.</p>
+      <h3>Почему в сцене так много похожих мешей?</h3>
+      <p>SCG может хранить геометрию для нескольких уровней детализации. SC2 связывает её с деталями модели. При импорте сцены дополнительные LOD, точки крепления и опознанные повреждённые детали сохраняются в отдельных коллекциях и изначально скрыты. Игровое переключение состояний зависит от конкретной машины.</p>
+      <h3>Что означают цифры из старого окна предпросмотра?</h3>
+      <p>Это шестнадцатеричные байты заголовка файла для диагностики формата. В предпросмотре модели показываются сведения о сцене и геометрии. Модель танка можно открыть в Blender с анимацией или в статической позе.</p>
+      <h3>Какие задачи требуют дополнительной проверки?</h3>
+      <p>Импорт игровых шейдеров, камуфляжа, некоторых карт материалов и отдельных форматов поддерживается частично. Управление танком показывает редактируемые оси и пример отдачи, а поведение подвески и гусениц остаётся предметом исследования. Список проверенных форматов есть в <a href="SUPPORTED_FORMATS.md">таблице поддержки</a>.</p>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap"><p><a href="#top">В начало</a> · <a href="README.md">README проекта</a></p></div>
+  </footer>
+</body>
+</html>

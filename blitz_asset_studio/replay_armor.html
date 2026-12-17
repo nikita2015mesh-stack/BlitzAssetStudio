@@ -1,0 +1,175 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XM551 · Разбор попаданий</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5edf6;background:#0d141e;font:15px/1.45 "Segoe UI",sans-serif}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:18px 24px;border-bottom:1px solid #293747;justify-content:space-between}h1{font-size:21px;margin:0}small,p{color:#a7bacd}small{font-size:13px}button{background:#1b2939;color:inherit;border:1px solid #35485e;border-radius:7px;cursor:pointer;padding:9px 13px;font:inherit}button:hover{border-color:#9bb3ca}button.active{background:#ffbc5f;color:#151c26;border-color:transparent;font-weight:600}
+main{display:grid;grid-template-columns:1fr 345px;min-height:calc(100dvh - 82px)}section{position:relative;background:radial-gradient(ellipse,#24384a,#0c151f);min-height:480px;overflow:hidden}canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}aside{background:#121d2b;padding:22px;border-left:1px solid #293747}h2{font-size:18px;margin:0 0 12px}.row{justify-content:space-between;margin:9px 0}article{padding:13px 15px;border-radius:9px;background:#1d2c3d;margin:9px 0;border-left:3px solid #ffbc5f}strong{font-size:23px}b{color:#ffbc5f}hr{border:0;border-bottom:1px solid #344355;margin:19px 0}footer,.tools{position:absolute;left:18px;right:18px;display:flex;gap:8px;flex-wrap:wrap}.tools{top:18px}footer{bottom:16px;pointer-events:none;color:#b9c9d8;font-size:13px}label{display:block;margin:10px 0}input{accent-color:#ffbc5f}p{font-size:13px}.cyan{color:#64e5dc}
+@media(max-width:850px){main{display:block}section{height:60vh}aside{border:0}header{padding:12px}button{padding:7px}nav{gap:5px}}
+[hidden]{display:none!important}
+@media(min-width:851px){body{height:100dvh;display:flex;flex-direction:column}main{min-height:0;flex:1}aside{overflow:auto}section{min-height:0}}
+</style>
+<header><div><small>BLITZ ASSET STUDIO　 /　 РЕПЛЕЙ</small><h1>XM551 Sheridan · Входящие попадания</h1></div><nav></nav></header>
+<main><section><canvas id="mesh"></canvas><canvas id="overlay"></canvas>
+<div class="tools"><button id="xray">Рентген</button><button id="reset">Общий вид</button><button id="zoom">К попаданию</button><button id="side">В плоскости угла</button></div>
+<footer><span id="bounce" style="color:#ff8498">↗ После контакта</span><b>● Снаряд</b><span class="cyan">● Нормаль к броне</span>　Вращение мышью · Масштаб колесом</footer></section>
+<aside><div id="markers"></div>
+<div id="pathPanel"><label style="color:#ffdc81"><input type="checkbox" id="path" checked> Продолжить луч за бронёй</label>
+<p id="span"></p></div><div id="info"></div>
+<label><input type="checkbox" id="screen" checked> Показывать экраны и маску</label>
+<label><input type="checkbox" id="tower" checked> Башня и орудие</label>
+<label><input type="checkbox" id="level"> Выровнять по корпусу</label>
+<label style="color:#dab2ff"><input type="checkbox" id="compare"> Сравнить с мировой траекторией</label><hr><div id="pose"></div>
+<p>Реконструкция по пакетам реплея. Угол отсчитывается от нормали. Приведённая толщина рассчитана по геометрии, без нормализации. Показаны пересечения до 80 см за первым контактом. В режиме рентгена видна броня под полупрозрачной оболочкой. Внутренние модули и коллизии гусениц не восстановлены.</p>
+</aside></main>
+<script>
+const events=__RESULTS__, $=id=>document.getElementById(id);
+const canvas=$('mesh'),gl=canvas.getContext('webgl2',{antialias:true}),ctx=$('overlay').getContext('2d');
+if(!gl){$('info').textContent='Для просмотра нужен WebGL 2';throw Error('WebGL 2')}
+const program=gl.createProgram();
+function shader(type,source){
+ const s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+source);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ gl.attachShader(program,s)
+}
+shader(gl.VERTEX_SHADER,`
+layout(location=0) in vec3 p;
+layout(location=1) in vec3 rgb;
+uniform mat3 view;
+uniform vec3 center;
+uniform vec2 scale;
+out vec3 pos,col;
+void main(){pos=view*(p-center);gl_Position=vec4(pos.xy*scale,-pos.z*.05,1.);col=rgb;}`);
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+in vec3 pos,col;
+uniform float opacity;out vec4 color;
+void main(){vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+float l=.43+.57*max(0.,dot(n,normalize(vec3(-.4,.65,.8))));
+color=vec4(col*l,opacity);}`);
+gl.linkProgram(program);gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+const loc=name=>gl.getUniformLocation(program,name);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}
+const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u],unit=a=>mul(a,1/Math.hypot(...a));
+const fmt=x=>x.toFixed(1).replace('.',','),deg=x=>fmt(x*180/Math.PI)+'°';
+function rotate(a,i,j,t){const p=a.slice(),c=Math.cos(t),s=Math.sin(t);p[i]=a[i]*c-a[j]*s;p[j]=a[i]*s+a[j]*c;return p}
+let xray=false,armorCount,e,az,el,radius,focus,count,active;
+function world(p){
+ const [,,,yaw,pitch,roll]=e.pose;
+ return $('level').checked?p:rotate(rotate(rotate(p,0,2,roll),1,2,-pitch),0,1,-yaw)
+}
+function build(){
+ const data=[];
+ active=e.contacts.find(c=>($('screen').checked||!c.screen)&&($('tower').checked||c.part==='hull'))||e.first;
+ e.faces.forEach(([tri,part,mm,screen],i)=>{
+  if((screen&&!$('screen').checked)||(part!=='hull'&&!$('tower').checked))return;
+  const color=i===active.index?[1,.58,.13]:screen?[.36,.54,.67]:mm>=30?[.32,.71,.67]:[.61,.74,.83];
+  for(const p of tri)data.push(...world(p),...color)
+ });
+ armorCount=data.length/6;
+ for(const [part,points,indices] of e.visual||[]){
+  if(!$('tower').checked&&['turret','gun'].includes(part))continue;
+  const color=part==='chassis'?[.36,.44,.49]:part==='gun'?[.62,.72,.72]:[.57,.69,.66];
+  const vertices=points.map(world);
+  for(const i of indices)data.push(...vertices[i],...color)
+ }
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);count=data.length/6;
+}
+function point(){return world(add(e.point,mul(e.direction,active.distance-e.first.distance)))}
+function camera(mode){
+ const n=world(active.normal),d=world(e.direction);
+ let v=e.outgoing?unit(world([.48,1,.59])):unit(add(mul(d,-1),[.25,-.6,.65]));
+ if(e.interior&&mode==='reset'){
+  const across=cross(d,[0,0,1]);
+  v=unit(add(add(across,mul(d,-.45)),[0,0,.7]))
+ }
+ if(mode==='side'&&Math.hypot(...cross(n,d))>.001)v=unit(cross(n,d));
+ az=Math.atan2(v[1],v[0]);el=Math.asin(v[2]);radius=mode==='reset'?4.35:1.55;focus=mode!=='reset';draw()
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,k=devicePixelRatio;
+ for(const c of [canvas,$('overlay')]){if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}}
+ const view=[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)],right=[-Math.sin(az),Math.cos(az),0],up=cross(view,right);
+ const scale=Math.min(w,h)/(2*radius),center=focus?point():world([0,0,1.25]);
+ gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniformMatrix3fv(loc('view'),false,[0,1,2].flatMap(i=>[right[i],up[i],view[i]]));
+ gl.uniform3fv(loc('center'),center);gl.uniform2f(loc('scale'),2*scale/w,2*scale/h);gl.uniform1f(loc('opacity'),1);
+ if(xray||!e.visual||!$('screen').checked)gl.drawArrays(gl.TRIANGLES,0,armorCount);
+ if(e.visual&&$('screen').checked){
+  if(xray){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1f(loc('opacity'),.19)}
+  gl.drawArrays(gl.TRIANGLES,armorCount,count-armorCount);gl.disable(gl.BLEND)
+ }
+ ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,w,h);
+ function project(p){const a=add(p,mul(center,-1));return [w/2+scale*dot(a,right),h/2-scale*dot(a,up)]}
+ if($('compare').checked&&e.tangent){
+  const q=world(e.nearest),v=world(e.tangent);
+  ctx.save();ctx.strokeStyle='#dab2ff';ctx.lineWidth=2;ctx.setLineDash([8,5]);
+  ctx.beginPath();ctx.moveTo(...project(add(q,mul(v,-8))));ctx.lineTo(...project(add(q,mul(v,8))));ctx.stroke();ctx.restore()
+ }
+ if((!$('screen').checked&&active.screen)||(!$('tower').checked&&!['hull','chassis'].includes(active.part)))return;
+ const p=point(),[x,y]=project(p);
+ function line(dir,length,color,arrow){
+ const [u,v]=project(add(p,mul(dir,length)));ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+ if(arrow){const a=Math.atan2(v-y,u-x);ctx.beginPath();ctx.moveTo(x,y);for(const t of [-.35,.35])ctx.lineTo(x+20*Math.cos(a+t),y+20*Math.sin(a+t));ctx.fillStyle=color;ctx.fill()}
+ }
+ ctx.shadowColor='#081018';ctx.shadowBlur=5;
+ if(active.angle!=null)line(world(active.normal),radius*.43,'#64e5dc',false);
+ line(world(e.direction),-radius*.75,'#ffb644',true);
+ if(e.interior&&$('path').checked&&(!e.visual||xray)){
+  const [a,b]=e.interior.map(t=>project(world(add(e.point,mul(e.direction,t)))));
+  if(active.screen){
+   ctx.save();ctx.strokeStyle='#ffb644';ctx.lineWidth=2;ctx.setLineDash([2,4]);
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(...a);ctx.stroke();ctx.restore()
+  }
+  ctx.save();ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);
+  ctx.strokeStyle='#101b28';ctx.lineWidth=5;ctx.stroke();
+  ctx.setLineDash([8,5]);ctx.strokeStyle='#ffdc81';ctx.lineWidth=3;ctx.stroke();
+  ctx.setLineDash([]);ctx.beginPath();ctx.arc(...b,5,0,Math.PI*2);ctx.stroke();ctx.restore()
+ }
+ if(e.outgoing){
+  const dir=world(e.outgoing),len=radius*.76;
+  line(dir,len,'#ff708a',false);
+  const [u,v]=project(add(p,mul(dir,len))),a=Math.atan2(y-v,x-u);
+  ctx.beginPath();ctx.moveTo(u,v);for(const t of [-.35,.35])ctx.lineTo(u+18*Math.cos(a+t),v+18*Math.sin(a+t));ctx.fillStyle='#ff708a';ctx.fill()
+ }
+ ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fillStyle='#ffb644';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();
+ ctx.fillStyle='white';ctx.font='bold 16px Segoe UI';ctx.fillText(active.angle==null?'Габарит детали':fmt(active.angle)+'°',x+12,y-12)
+}
+function select(i){
+ e=events[i];$('compare').disabled=!e.tangent;$('screen').checked=$('tower').checked=true;
+ document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('active',i===j));
+ $('bounce').hidden=!e.outgoing;$('xray').hidden=!e.visual;
+ $('markers').innerHTML=(e.markers||[]).map(m=>
+  '<article style="border-color:#64e5dc"><small>СОБЫТИЕ РЕПЛЕЯ · '+m.index+'</small><h2 class="cyan">'+m.label+'</h2>'+
+  (m.paired?'Смена состояния и сообщение с теми же стрелком и целью.':'Смена состояния у цели в тот же момент. Связь со стрелком не подтверждена.')+'</article>').join('');
+ $('pathPanel').hidden=!e.interior;$('path').checked=true;
+ if(e.interior)$('span').textContent='Пунктир · '+fmt(e.interior[1]-e.interior[0])+' м между поверхностями сетки. Это прямое продолжение в рентгене. Фактический путь снаряда и положение модулей неизвестны.';
+ $('screen').parentElement.hidden=!e.faces.some(f=>f[3]);
+ if(e.vehicle){
+  document.title=(e.mine===undefined?'':e.mine?'Мой выстрел · ':'По мне · ')+(e.shooter||'XM551 Sheridan')+' → '+e.vehicle;
+  document.querySelector('h1').textContent=document.title;
+ }
+ const status=e.outgoing?'<h2>Вероятный рикошет</h2><p>Код 0 · Смена направления на '+fmt(e.bend)+'°. '+(e.hp==null?'Связанного изменения HP нет.':'Есть связанное сообщение HP.')+' Отклонение от зеркального отражения '+fmt(e.mirror_error)+'°. Оба луча совмещены на броне. Расхождение с точкой излома на карте '+fmt(e.join_error)+' м.</p>':'';
+ $('info').innerHTML=status+'<div class="row"><h2>Зона контакта</h2><small>HP после · '+(e.hp??'—')+'</small></div>'+e.contacts.map(c=>c.bounds_only?'<article><b>'+({chassis:'Ходовая',gun_01:'Орудие',hull:'Корпус',turret_01:'Башня'}[c.part])+' · область контакта</b><p>Метка на границе габаритов. Угол и толщина неизвестны.</p></article>':
+ '<article><div class="row"><b>'+({gun_01:'Маска',hull:e.outgoing&&e.vehicle==='Т-100 ЛТ'&&c.material===1?'Верхняя лобовая деталь':c.screen?'Экран корпуса':'Корпус',turret_01:'Башня'}[c.part])+'</b><small>armor_'+c.material+'</small></div><div class="row"><strong>'+(c.mm==null?'—':c.mm+' мм')+'</strong><strong>'+fmt(c.angle)+'°</strong></div><small>По лучу ≈ '+(c.los==null?'—':fmt(c.los)+' мм')+'</small></article>').join('');
+ $('pose').innerHTML='<h2>Положение танка</h2>'+['Курс корпуса','Тангаж','Крен','Башня к корпусу','Подъём орудия ≈'].map((s,j)=>'<div class="row">'+s+'<span>'+deg([...e.pose.slice(3),e.yaw,e.elevation][j])+'</span></div>').join('')+
+ (e.error==null?'': '<p>Расхождение с мировой траекторией у точки входа ≈ '+e.error.toFixed(2)+' м и '+fmt(e.deviation)+'°. Оранжевый луч восстановлен по контакту. Сиреневый пунктир показывает касательную к траектории из пакетов полёта.</p>');
+ if(e.unmatched?.length)$('pose').innerHTML+='<p>Выстрелы без связанного контакта · '+e.unmatched.map(t=>t.toFixed(2).replace('.',',')+' с').join(', ')+'</p>';
+ if(e.mine!==undefined){
+  xray=!!e.visual;$('xray').classList.toggle('active',xray);
+  if(!e.visual)$('pose').innerHTML+='<p>Внешняя модель недоступна. Показана сетка брони.</p>'
+ }
+ build();camera('reset')
+}
+events.forEach((v,i)=>{const b=document.createElement('button');b.textContent=(v.vehicle?v.vehicle+' · ':'')+v.time.toFixed(2).replace('.',',')+' с';b.onclick=()=>select(i);document.querySelector('nav').append(b)});
+for(const id of ['reset','zoom','side'])$(id).onclick=()=>camera(id);
+$('xray').onclick=()=>{xray=!xray;$('xray').classList.toggle('active',xray);draw()};
+$('path').onchange=()=>{if($('path').checked&&e.visual&&!xray)$('xray').click();else draw()};
+$('compare').onchange=draw;
+for(const id of ['level','screen','tower'])$(id).onchange=()=>{build();draw()};
+const surface=$('overlay');surface.onpointerdown=a=>surface.setPointerCapture(a.pointerId);
+surface.onpointermove=a=>{if(surface.hasPointerCapture(a.pointerId)){az-=a.movementX*.009;el=Math.max(-1.56,Math.min(1.56,el+a.movementY*.009));draw()}};
+surface.onwheel=a=>{a.preventDefault();radius=Math.max(.35,Math.min(12,radius*Math.exp(.001*a.deltaY)));draw()};
+select(events[0].vehicle?0:Math.max(0,events.findIndex(v=>v.contacts.length>1&&v.error<.3)));window.onresize=draw;
+</script></html>

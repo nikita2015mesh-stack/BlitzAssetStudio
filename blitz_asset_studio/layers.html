@@ -1,0 +1,190 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ · Blitz Asset Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e3edf6;background:#0f1926;font:15px "Segoe UI",sans-serif;display:grid;grid-template-columns:1fr min(310px,38vw);height:100dvh}
+main{position:relative;min-width:0;background:radial-gradient(ellipse at center,#32495b,#0d1826)}
+canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header,footer{position:absolute;left:5%;right:5%;pointer-events:none}header{top:5%}footer{bottom:4%;color:#c3d6e5}
+small{letter-spacing:2px;color:#76dcd4}h1{font-size:clamp(20px,3vw,36px);margin:7px 0}
+aside{padding:18px;min-height:0;display:flex;flex-direction:column;gap:12px}
+h2{font-size:20px;margin:0}p{color:#aac0d4;margin:0}button,label{background:#203044;border:0;border-radius:6px;color:inherit;font:inherit;padding:9px;cursor:pointer}
+label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;margin-bottom:5px}button:hover,label:hover{background:#30495f}
+input{accent-color:#66ded4}#list{overflow:auto;min-height:0}i{width:12px;height:12px;border-radius:50%;flex:none}
+aside{overflow:auto}aside>*{flex:none}#list{min-height:150px;flex:1}
+section{padding:10px;background:#172b3b;border-radius:8px;overflow-wrap:anywhere;font-size:14px}
+section b,summary{color:#76dcd4}summary{cursor:pointer}section p,details{margin-top:6px}
+section span{display:inline-block;background:#294357;border-radius:5px;padding:3px 6px;margin:3px 4px 0 0;max-width:100%}
+label.selected{outline:2px solid #ffd56b;outline-offset:-2px}
+@media(max-width:670px){body{grid-template-columns:1fr;grid-template-rows:52dvh 48dvh}aside{padding:10px;gap:7px}footer{font-size:12px}}
+</style>
+<main><canvas></canvas><header><small>BLITZ ASSET STUDIO</small><h1>__TITLE__</h1></header>
+<footer>Перетащите для вращения · Колесо для масштаба</footer></main>
+<aside><h2>Слои модели</h2>
+<section><b id="selection">Выберите поверхность</b>
+<p id="point" hidden>Броня в точке · Нет данных</p>
+<div id="game" hidden>
+<details open><summary>Броня модели · мм</summary><p id="armor"></p></details>
+<p>Привязка к поверхности отсутствует.</p>
+<details><summary>Модули</summary><div id="modules"></div></details>
+<details><summary>Экипаж</summary><div id="crew"></div></details>
+<p>Координаты меток отсутствуют.</p>
+</div></section>
+<button id="reset">Исходный ракурс</button><label>Прозрачность<input id="alpha" type="range" min="0" max="85" value="0" style="min-width:0;width:50%"></label>
+<div><button id="all">Показать все</button> <button id="none">Скрыть все</button></div><button id="inside" hidden>Внутренние детали</button><button id="extras" hidden>Аксессуары</button><div id="list"></div></aside>
+<script>
+"use strict";
+const canvas=document.querySelector("canvas"), gl=canvas.getContext("webgl2",{antialias:true});
+if(!gl){document.querySelector("footer").textContent="Для просмотра нужен WebGL 2";throw Error("WebGL 2")}
+const program=gl.createProgram();
+function shader(type,src){
+ const s=gl.createShader(type);gl.shaderSource(s,"#version 300 es\n"+src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ gl.attachShader(program,s);
+}
+shader(gl.VERTEX_SHADER,`
+layout(location=0) in vec3 point;
+uniform vec3 center;
+uniform vec2 scale, angles;
+out vec3 pos;
+void main(){
+ vec3 p=point-center;
+ vec2 c=cos(angles),s=sin(angles);
+ vec2 q=mat2(c.x,s.x,-s.x,c.x)*p.xy;
+ pos=vec3(q.x,c.y*p.z+s.y*q.y,c.y*q.y-s.y*p.z);
+ gl_Position=vec4(pos.xy*scale,pos.z*min(scale.x,scale.y)*0.1,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,`
+precision highp float;
+in vec3 pos;
+uniform vec4 tint;
+out vec4 color;
+void main(){
+ vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+ float light=0.36+0.64*max(0.,dot(n,normalize(vec3(-0.4,0.65,0.8))));
+ color=vec4(tint.rgb*light,tint.a);
+}`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+const uniform=k=>gl.getUniformLocation(program,k),lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer;
+const groups=__DATA__.map(([name,v,f,inside,extras],i)=>{
+ const a=new Float32Array(decode(v)),b=new Uint32Array(decode(f));
+ for(let j=0;j<a.length;j++){let k=j%3;lo[k]=Math.min(lo[k],a[j]);hi[k]=Math.max(hi[k],a[j])}
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ for(const [kind,data] of [[gl.ARRAY_BUFFER,a],[gl.ELEMENT_ARRAY_BUFFER,b]]){
+  gl.bindBuffer(kind,gl.createBuffer());gl.bufferData(kind,data,gl.STATIC_DRAW);
+ }
+ gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+ const rgb=[0,1,2].map(j=>.65+.32*Math.cos(i*2.4+j*2.094));
+ const label=document.createElement("label"),check=document.createElement("input"),dot=document.createElement("i");
+ check.type="checkbox";check.checked=true;check.onchange=draw;
+ dot.style.background="rgb("+rgb.map(x=>Math.round(x*255)).join(",")+")";
+ label.append(check,dot,name);document.querySelector("#list").append(label);
+ return {vao,check,rgb,inside,extras,count:b.length,a,b,label,name};
+});
+const profile=__PROFILE__,byId=id=>document.getElementById(id);
+if(profile){
+ byId("game").hidden=false;
+ const lines=profile.hull?["Корпус"+" · "+profile.hull]:[];
+ for(const [key,value] of profile.variants||[])lines.push(key+" · "+value);
+ byId("armor").style.whiteSpace="pre-line";
+ byId("armor").textContent=lines.join("\n")||"Нет данных";
+ for(const key of ["modules","crew"]){
+  const box=byId(key);
+  if(!profile[key]?.length)box.textContent="Нет данных";
+  for(const entry of profile[key]||[]){
+   const tag=document.createElement("span");tag.textContent=entry;box.append(tag);
+  }
+ }
+}
+const size=Math.hypot(...hi.map((x,i)=>x-lo[i])),alpha=document.querySelector("#alpha");
+const center=new Float32Array(lo.map((x,i)=>(x+hi[i])/2));
+gl.uniform3fv(uniform("center"),center);
+let yaw,pitch,zoom;
+let hit=null;
+function select(next){
+ hit?.group.label.classList.remove("selected");
+ hit=next;
+ hit?.group.label.classList.add("selected");
+ byId("selection").textContent=hit?hit.group.name+" · △ "+(hit.index/3+1):"Выберите поверхность";
+ byId("point").hidden=!hit;
+}
+// Orthographic projection follows the vertex shader. Always pick the nearest enabled face.
+function pick(e){
+ const rect=canvas.getBoundingClientRect(),w=canvas.width,h=canvas.height;
+ const k=1.8*zoom*Math.min(w,h)/size;
+ const px=((e.clientX-rect.left)/rect.width*2-1)*w/k;
+ const py=(1-(e.clientY-rect.top)/rect.height*2)*h/k;
+ const c=Math.cos(yaw),s=Math.sin(yaw),t=Math.cos(pitch),u=Math.sin(pitch);
+ let best=null,depth=Infinity;
+ for(const group of groups){
+  if(!group.check.checked)continue;
+  const {a,b}=group,p=new Float32Array(a.length);
+  for(let i=0;i<a.length;i+=3){
+   const x=a[i]-center[0],y=a[i+1]-center[1],z=a[i+2]-center[2],q=s*x+c*y;
+   p[i]=c*x-s*y-px;p[i+1]=t*z+u*q-py;p[i+2]=t*q-u*z;
+  }
+  for(let index=0;index<b.length;index+=3){
+   const i=b[index]*3,j=b[index+1]*3,l=b[index+2]*3;
+   const A=p[j]*p[l+1]-p[l]*p[j+1],B=p[l]*p[i+1]-p[i]*p[l+1],C=p[i]*p[j+1]-p[j]*p[i+1];
+   if(Math.min(A,B,C)<0&&Math.max(A,B,C)>0||A+B+C===0)continue;
+   const z=(A*p[i+2]+B*p[j+2]+C*p[l+2])/(A+B+C);
+   if(z<depth){depth=z;best={group,index}}
+  }
+ }
+ select(best);draw();
+}
+function draw(){
+ if(hit&&!hit.group.check.checked)select(null);
+ const opacity=1-alpha.value/100,w=canvas.width,h=canvas.height;
+ gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ if(opacity===1)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+ const k=1.8*zoom*Math.min(w,h)/size;
+ gl.uniform2f(uniform("scale"),k/w,k/h);gl.uniform2f(uniform("angles"),yaw,pitch);
+ for(const g of groups)if(g.check.checked){
+  gl.bindVertexArray(g.vao);gl.uniform4f(uniform("tint"),...(hit?.group===g?[1,.72,.24]:g.rgb),opacity);
+  gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,0);
+ }
+ if(hit){
+  gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(hit.group.vao);
+  gl.uniform4f(uniform("tint"),1.8,1.6,.5,1);
+  gl.drawElements(gl.TRIANGLES,3,gl.UNSIGNED_INT,hit.index*4);
+  gl.depthFunc(gl.LESS);
+ }
+}
+function reset(){yaw=-.65;pitch=.33;zoom=1;draw()}
+document.querySelector("#reset").onclick=reset;
+for(const id of ["all","none"])document.getElementById(id).onclick=()=>{groups.forEach(g=>g.check.checked=id==="all");draw()};
+for(const key of ["inside","extras"]){
+ const button=document.getElementById(key);
+ const count=groups.filter(g=>g[key]).length;
+ button.hidden=!count;
+ button.textContent+=" · "+count;
+ button.onclick=()=>{groups.forEach(g=>g.check.checked=!!g[key]);draw()};
+}
+alpha.oninput=draw;
+let drag=null;
+canvas.onpointerdown=e=>{
+ if(drag||e.button!==0)return;
+ canvas.setPointerCapture(e.pointerId);
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,moved:false};
+};
+canvas.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+ drag.moved=true;yaw=drag.yaw+dx*.01;pitch=Math.max(-1.57,Math.min(1.57,drag.pitch+dy*.01));draw();
+};
+canvas.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return;
+ if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)pick(e);
+ drag=null;
+};
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.2,Math.min(8,zoom*Math.exp(-e.deltaY*.001)));draw()};
+reset();
+new ResizeObserver(()=>{canvas.width=canvas.clientWidth*devicePixelRatio;canvas.height=canvas.clientHeight*devicePixelRatio;draw()}).observe(canvas);
+</script></html>
